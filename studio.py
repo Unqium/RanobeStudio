@@ -38,7 +38,7 @@ ROOT = Path(
     )
 )
 APPNAME = "Ranobe Studio"
-VERSION = "1.9.0"
+VERSION = "1.9.1"
 WORKSPACES = (1, 2, 3, 5)
 TAB_ORDER = (2, 5, 3, 1)  # Builder, publisher, editor, downloader
 
@@ -701,3 +701,4 @@ def application():
     ROOT.mkdir(exist_ok=True, parents=True)
     apply(app, ROOT)
     return app
+
