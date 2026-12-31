@@ -38,7 +38,7 @@ ROOT = Path(
     )
 )
 APPNAME = "Ranobe Studio"
-VERSION = "1.8.1"
+VERSION = "1.9.0"
 WORKSPACES = (1, 2, 3, 5)
 TAB_ORDER = (2, 5, 3, 1)  # Builder, publisher, editor, downloader
 
@@ -89,6 +89,12 @@ class Home(Sky):
         self.guide.setFixedHeight(53)
         v.addSpacing(6)
         v.addWidget(self.guide)
+        self.updates = btn(
+            "Обновления", self.open_updates, "arrow-circle-down", "ghost"
+        )
+        self.updates.setParent(self)
+        self.updates.setFixedSize(152, 38)
+        self.update_window = None
         self.toggle = btn("", studio.toggle_motion, "pause", "ghost")
         self.toggle.setParent(self)
         self.toggle.setFixedSize(44, 38)
@@ -105,6 +111,17 @@ class Home(Sky):
         self.fade.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.fade.finished.connect(lambda: self.effect.setEnabled(False))
 
+    def open_updates(self):
+        from updates import Updates
+
+        if self.update_window is None:
+            self.update_window = Updates(self.studio, VERSION)
+        d = self.update_window
+        if d.action.isEnabled() and not d.path:
+            d.latest = None
+            d.check()
+        d.open()
+
     def resizeEvent(self, e):
         w, h = self.width(), self.height()
         wide = min(494, max(403, round(w * 0.405)))
@@ -113,6 +130,7 @@ class Home(Sky):
             round(w * 0.737 - wide / 2), round(h * 0.45 - tall / 2), wide, tall
         )
         self.toggle.move(w - 63, h - 55)
+        self.updates.move(w - 221, h - 55)
         super().resizeEvent(e)
 
     def showEvent(self, e):
