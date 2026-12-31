@@ -1,6 +1,8 @@
 """Stable GitHub releases. No background polling or executable replacement."""
 
+import sys
 import hashlib
+from updater import prepare
 import re
 import tempfile
 from pathlib import Path
@@ -110,6 +112,8 @@ class Updates(QDialog):
             p.stem: p.read_text(encoding="utf-8-sig").strip()
             for p in ROOT.glob("v*.md")
         }
+        self.studio = parent
+        self.cancelled = False
         self.saving = False
         self.latest = None
         self.path = None
@@ -186,8 +190,26 @@ class Updates(QDialog):
         self.action.setText("  Проверить")
         self.start(lambda _: releases())
 
+    def reject(self):
+        if self.saving:
+            self.cancelled = True
+        super().reject()
+
     def act(self):
-        if self.path:
+        self.cancelled = False
+        if self.latest and getattr(sys, "frozen", False):
+            if self.studio.closing or any(
+                self.studio.busy(i) for i in self.studio.spaces
+            ):
+                self.status.setText("Дождись завершения текущих задач")
+                return
+            self.saving = True
+            self.bar.setValue(0)
+            self.bar.show()
+            self.status.setText("Загрузка " + self.latest + " · затем перезапуск")
+            asset = self.asset
+            self.start(lambda progress: prepare(asset, progress, download))
+        elif self.path:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path.parent)))
         elif self.latest:
             folder = QStandardPaths.writableLocation(
@@ -219,6 +241,22 @@ class Updates(QDialog):
         if self.saving:
             self.saving = False
             self.bar.hide()
+            if isinstance(result, tuple):
+                from shutil import rmtree
+
+                if (
+                    self.cancelled
+                    or not self.isVisible()
+                    or self.studio.closing
+                    or any(self.studio.busy(i) for i in self.studio.spaces)
+                ):
+                    rmtree(result[0].parent, ignore_errors=True)
+                    self.status.setText("Обновление отложено")
+                    return
+                self.studio.pending_update = result
+                self.accept()
+                self.studio.close()
+                return
             self.path = result
             self.status.setText(
                 "Файл проверен. Закрой Студию и запусти новый EXE."
@@ -233,8 +271,14 @@ class Updates(QDialog):
             if version(latest) > version(self.current):
                 self.latest = latest
                 self.asset = result[latest]
-                self.status.setText("Доступна версия " + latest[1:])
-                self.action.setText("  Скачать EXE")
+                self.status.setText(
+                    "Версия "
+                    + latest[1:]
+                    + (" · с перезапуском" if getattr(sys, "frozen", False) else "")
+                )
+                self.action.setText(
+                    "  Обновить" if getattr(sys, "frozen", False) else "  Скачать EXE"
+                )
             else:
                 self.status.setText("Установлена последняя версия")
         else:

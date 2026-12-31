@@ -6,7 +6,15 @@ from math import cos, pi, radians, sin
 
 from appearance import gradient, halo
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PyQt6.QtGui import (
+    QImage,
+    QColor,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 
 
 def radial(x, y, r, *stops):
@@ -438,6 +446,31 @@ def aura():
     return pic
 
 
+def trimmed(pix):
+    # Bound each rotating texture by its actual ink, retaining a transparent
+    # bilinear filter border and exactly the same hinge coordinates.
+    from PIL import Image
+
+    image = pix.toImage().convertToFormat(QImage.Format.Format_RGBA8888)
+    width = image.width()
+    bounds = Image.frombytes(
+        "RGBA", (width, width), image.constBits().asstring(image.sizeInBytes())
+    ).getbbox()
+    x, y, r, b = bounds
+    part = pix.copy(x - 2, y - 2, r - x + 4, b - y + 4)
+    scale = 384 / (5.5 * width)
+    return (
+        QRectF(
+            (x - 2 - width / 2) * scale,
+            (y - 2 - width / 2) * scale,
+            part.width() * scale,
+            part.height() * scale,
+        ),
+        part,
+        QRectF(part.rect()),
+    )
+
+
 class Cicada:
     def __init__(self):
         self.body = sprite(body)
@@ -450,6 +483,10 @@ class Cicada:
                 self.membranes[near, back] = detail_sprite(
                     lambda p, n=near, b=back: wing_detail(p, n, b)
                 )
+        self.cut_body = trimmed(self.body)
+        self.cut_shell = trimmed(self.shell)
+        self.cut_wings = {k: trimmed(v) for k, v in self.wings.items()}
+        self.cut_membranes = {k: trimmed(v) for k, v in self.membranes.items()}
         self.aura = aura()
         self.sheen = curve([(0, 0), (8.2, 5.1, 14.4, 14.1, 18.9, 25.9)])
         self.reflection = QPixmap(96, 96)
@@ -525,15 +562,12 @@ class Cicada:
         p.setOpacity(alpha)
         p.rotate(yaw)
         p.scale(cos(radians(bank * 0.72)), 1)
-        rect = QRectF(-192 / 5.5, -192 / 5.5, 384 / 5.5, 384 / 5.5)
-        source = QRectF(self.body.rect())
-        fine = QRectF(self.shell.rect())
-        p.drawPixmap(rect, self.body, source)
+        p.drawPixmap(*self.cut_body)
         # Only the close-up needs the fine lines. Dissolve them continuously
         # as the cicada recedes, before they can shimmer at subpixel scale.
         if detail > 0:
             p.setOpacity(alpha * detail)
-            p.drawPixmap(rect, self.shell, fine)
+            p.drawPixmap(*self.cut_shell)
         for back in (True, False):
             for side in (-1, 1):
                 p.save()
@@ -567,10 +601,10 @@ class Cicada:
                         )
                     )
                 )
-                p.drawPixmap(rect, self.wings[side < 0, back], source)
+                p.drawPixmap(*self.cut_wings[side < 0, back])
                 if detail > 0:
                     p.setOpacity(p.opacity() * detail)
-                    p.drawPixmap(rect, self.membranes[side < 0, back], fine)
+                    p.drawPixmap(*self.cut_membranes[side < 0, back])
                 if not back:
                     travel = 0.55 + 0.41 * sin(clock * 2.9 + side * 0.58 + roll * 0.4)
                     pt = self.sheen.pointAtPercent(travel)

@@ -38,7 +38,7 @@ ROOT = Path(
     )
 )
 APPNAME = "Ranobe Studio"
-VERSION = "1.9.1"
+VERSION = "1.10.0"
 WORKSPACES = (1, 2, 3, 5)
 TAB_ORDER = (2, 5, 3, 1)  # Builder, publisher, editor, downloader
 
@@ -190,6 +190,7 @@ class Studio(QMainWindow):
         self.setMinimumSize(954, 625)
         geo = self.screen().availableGeometry()
         self.resize(min(1260, geo.width() - 32), min(838, geo.height() - 50))
+        self.pending_update = None
         self.preferences = QSettings(
             str(ROOT / "studio.ini"), QSettings.Format.IniFormat
         )
@@ -630,6 +631,14 @@ class Studio(QMainWindow):
             return
         self.transitions.stop()
         active = [i for i in self.spaces if self.busy(i)]
+        if active and self.pending_update:
+            from shutil import rmtree
+
+            rmtree(self.pending_update[0].parent, ignore_errors=True)
+            self.pending_update = None
+            e.ignore()
+            message(self, "Дождись завершения текущих задач")
+            return
         if active:
             e.ignore()
             if self.closing:
@@ -666,7 +675,19 @@ class Studio(QMainWindow):
         try:
             if 3 in self.spaces:
                 self.spaces[3].save_config()
+            if self.pending_update:
+                self.preferences.sync()
+                if self.preferences.status() != QSettings.Status.NoError:
+                    raise OSError("Не удалось сохранить настройки Студии")
         except OSError as ex:
+            if self.pending_update:
+                from shutil import rmtree
+
+                rmtree(self.pending_update[0].parent, ignore_errors=True)
+                self.pending_update = None
+                e.ignore()
+                message(self, "Обновление отложено", str(ex))
+                return
             if not message(
                 self,
                 "Не удалось сохранить настройки редактора",
@@ -701,4 +722,3 @@ def application():
     ROOT.mkdir(exist_ok=True, parents=True)
     apply(app, ROOT)
     return app
-

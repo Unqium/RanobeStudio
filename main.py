@@ -75,7 +75,23 @@ def run():
             app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     if book:
         QTimer.singleShot(0, lambda: w.choose_book(Path(sys.argv[1]).resolve()))
-    return app.exec()
+    from updater import acknowledge, install
+
+    QTimer.singleShot(0, acknowledge)
+    if os.environ.pop("RS_ROLLBACK", ""):
+        QTimer.singleShot(
+            100,
+            lambda: message(
+                w, "Обновление не удалось", "Запущена прежняя версия Студии."
+            ),
+        )
+    code = app.exec()
+    if not code and w.pending_update:
+        try:
+            install(Path(sys.executable), *w.pending_update, os.getpid())
+        except OSError as ex:
+            message(None, "Не удалось запустить обновление", str(ex))
+    return code
 
 
 if __name__ == "__main__":

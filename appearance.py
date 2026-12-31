@@ -638,10 +638,7 @@ class Sky(QWidget):
         if show_orb:
             self.paint_orb(p, t)
         # The two free locks pivot at their roots, with a small lag at the tips.
-        angles = (
-            2.1 * sin(1.19 * t) + 0.47 * sin(2.4 * t),
-            3.8 * sin(1.19 * t - 0.74) + 1.2 * sin(2.16 * t),
-        )
+        angles = self.hair_angles(t)
         for (patch, point, _), x, y, angle in (
             (self.layers[1], 796, 324, angles[0]),
             (self.layers[2], 839, 495, angles[1]),
@@ -653,6 +650,16 @@ class Sky(QWidget):
             p.drawPixmap(point - pivot, patch)
             p.restore()
 
+        self.flight_light(p, t, source, power, angles)
+
+    @staticmethod
+    def hair_angles(t):
+        return (
+            2.1 * sin(1.19 * t) + 0.47 * sin(2.4 * t),
+            3.8 * sin(1.19 * t - 0.74) + 1.2 * sin(2.16 * t),
+        )
+
+    def flight_light(self, p, t, source, power, angles):
         if power > 0:
             if source is None:
                 pos = QPointF(1036, 487) + self.orb_offset(t) / self.unit

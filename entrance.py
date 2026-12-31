@@ -205,21 +205,27 @@ class Scene:
         p.drawPixmap(rect, sky, QRectF(sky.rect()))
         p.end()
         menu.setDevicePixelRatio(1.0)
+        # Prepare the dark reveal once, using the exact first live pose.
+        # The flying light is painted independently on every frame.
+        self.dawn = menu.copy()
+        q = QPainter(self.dawn)
+        q.scale(dpr, dpr)
+        self.dawn_pose = home.pose_time - max(0.0, getattr(self, "last_t", 0.0) - 1.48)
+        home.motion_frame(q, self.dawn_pose, show_orb=False, power=0)
+        q.end()
         return menu
 
     def background(self, p, w, h, menu, t):
         reveal = ease(0.19, 1.52, t)
-        if reveal < 1:
-            p.fillRect(0, 0, w, h, Qt.GlobalColor.black)
         if reveal == 0:
+            p.fillRect(0, 0, w, h, Qt.GlobalColor.black)
             return
         # Keep the actual colours of the painting. Fade the edges first,
         # leaving a soft, diminishing shadow behind the wings.
         p.save()
         dpr = p.device().devicePixelRatioF()
         p.scale(1 / dpr, 1 / dpr)
-        p.setOpacity(reveal)
-        p.drawPixmap(0, 0, menu)
+        p.drawPixmap(0, 0, self.dawn if t < 1.48 else menu)
         if t > LAND:
             landing = self.landing
             if t < MERGED:
@@ -244,22 +250,30 @@ class Scene:
             p.save()
             p.translate(self.logo_pos)
             p.fillRect(self.home.title.rect(), Qt.GlobalColor.black)
-            p.setOpacity(reveal)
             p.drawPixmap(0, 0, self.under)
             self.home.title.draw(p, t)
             p.restore()
         # Use the same clock, subpixel hair animation and star positions
         # through the reveal and through the first unrestricted home frame.
         p.save()
-        p.setOpacity(reveal)
-        self.home.motion_frame(
-            p,
-            self.home.pose_time,
-            show_orb=t >= MERGED,
-            source=self.position if t < LAND else None,
-            power=ease(0.85, 1.87, t),
-        )
+        power = ease(0.85, 1.87, t)
+        if t < 1.48:
+            if power > 0:
+                self.home.camera(p)
+                a = self.dawn_pose
+                angles = self.home.hair_angles(a)
+                self.home.flight_light(p, a, self.position, power, angles)
+        else:
+            self.home.motion_frame(
+                p,
+                self.home.pose_time,
+                show_orb=t >= MERGED,
+                source=self.position if t < LAND else None,
+                power=power,
+            )
         p.restore()
+        if reveal < 1:
+            p.fillRect(0, 0, w, h, QColor(0, 0, 0, round(255 * (1 - reveal))))
         shadow = ease(0.23, 0.94, t) * (1 - ease(0.93, 1.78, t))
         if shadow > 0.002:
             radius = h * (0.327 - 0.24 * ease(0.41, 1.72, t))
@@ -273,6 +287,7 @@ class Scene:
             p.restore()
 
     def paint(self, p, w, h, menu, t, clock, hover):
+        self.last_t = t
         if t >= MERGED:
             self.background(p, w, h, menu, t)
             self.position = self.home.cicada_center()
@@ -396,7 +411,6 @@ class Entrance(QWidget):
         h = self.studio.home
         h.pause_motion()
         h.reset_response()
-        self.base_pose = h.pose_time
         h.intro = False
         h.fade.stop()
         h.effect.setEnabled(False)
@@ -480,8 +494,9 @@ class Entrance(QWidget):
             120 if self.playing else 60, max(30, self.screen().refreshRate() or 60)
         )
         self.due += 1 / fps
-        if self.due < now - 1 / fps:
-            self.due = now
+        # Never schedule a burst of catch-up ticks after a slow paint.
+        if self.due < now:
+            self.due = now + min(0.002, 0.2 / fps)
         self.timer.start(max(1, round((self.due - perf_counter()) * 1000)))
 
     def hit(self, point):
@@ -558,7 +573,10 @@ class Entrance(QWidget):
         if self.menu is None:
             self.menu = self.scene.capture(self.studio.home)
 
-        self.studio.home.pose_time = self.base_pose + self.elapsed
+        self.studio.home.pose_time = self.scene.dawn_pose + max(
+            0.0, self.elapsed - 1.48
+        )
+
         p = QPainter(self)
         self.scene.paint(
             p,

@@ -12,7 +12,7 @@ if (!$Python) {
 }
 $env:QT_API='pyqt6'
 if (!$SkipTests) {
-    & $Python -m unittest -q downloader.test_core editor.test_core editor.test_queue test_engine test_glossary publisher.test_core
+    & $Python -m unittest -q downloader.test_core editor.test_core editor.test_queue test_engine test_glossary publisher.test_core test_updates
     if ($LASTEXITCODE) {throw 'Core tests failed'}
     & $Python main.py --self-test
     if ($LASTEXITCODE) {throw 'Combined UI check failed'}
@@ -23,4 +23,3 @@ $test=Start-Process -FilePath '.\dist\RanobeStudio.exe' -WindowStyle Hidden -Arg
 if (!$test.WaitForExit(90000)) {throw 'EXE test timeout'}
 if ($test.ExitCode) {throw "EXE test failed with status $($test.ExitCode)"}
 Get-Item '.\dist\RanobeStudio.exe'
-
