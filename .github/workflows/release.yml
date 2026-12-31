@@ -1,7 +1,15 @@
 name: Windows release
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag
+        required: true
+        type: string
   push:
     tags: ['v*.*.*']
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 permissions:
   contents: read
 jobs:
@@ -11,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -18,7 +27,7 @@ jobs:
           cache: pip
       - name: Validate release
         run: |
-          $tag = $env:GITHUB_REF_NAME
+          $tag = $env:RELEASE_TAG
           if ($tag -cnotmatch '^v\d+\.\d+\.\d+$' -or !(Test-Path "changes/$tag.md")) { throw "Invalid version or missing notes" }
           if (!(Select-String -Path studio.py -SimpleMatch ('VERSION = "' + $tag.Substring(1) + '"'))) { throw "Version mismatch" }
       - name: Test and build
@@ -49,4 +58,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/RanobeStudio.exe --repo "$GITHUB_REPOSITORY" --verify-tag --title "Ranobe Studio ${GITHUB_REF_NAME#v}" --notes-file "changes/$GITHUB_REF_NAME.md"
+          gh release create "$RELEASE_TAG" dist/RanobeStudio.exe --repo "$GITHUB_REPOSITORY" --verify-tag --title "Ranobe Studio ${RELEASE_TAG#v}" --notes-file "changes/$RELEASE_TAG.md"
